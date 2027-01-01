@@ -10,7 +10,7 @@ const json = (res, o, c = 200) => { res.writeHead(c, { 'Content-Type': 'applicat
 
 const acciones = {
   info: p => p.s === 'cerrado' ? { ok: true, estado: p.s, limite: p.l, venta: '1234', total: p.c }
-    : { ok: true, estado: p.s, limite: p.l, formato: p.f, venta: '1234', subidas: p.archivos.map(a => ({ fp: a.fp, n: a.n })) },
+    : { ok: true, estado: p.s, limite: p.l, formato: p.f, venta: '1234', nombre: 'Laura', subidas: p.archivos.map(a => ({ fp: a.fp, n: a.n })) },
   sesiones: (p, q) => {
     if (p.s === 'cerrado') return { ok: false, error: 'cerrado' };
     let libres = p.l - new Set(p.archivos.map(a => a.fp)).size;
@@ -35,9 +35,9 @@ const acciones = {
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (req.method === 'OPTIONS') { res.writeHead(200, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'PUT,POST', 'Access-Control-Allow-Headers': 'content-range,content-type' }); return res.end(); }
-  if (u.pathname === '/') {
+  if (/^\/laura-/.test(u.pathname)) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end(fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8').replace(/var API = '[^']*'/, `var API = 'http://localhost:${PUERTO}/api'`));
+    return res.end(fs.readFileSync(path.join(__dirname, '../publico/index.html'), 'utf8').replace(/var API = '[^']*'/, `var API = 'http://localhost:${PUERTO}/api'`));
   }
   if (u.pathname === '/nuevo') { nuevo(u.searchParams.get('t'), Number(u.searchParams.get('l'))); return json(res, { ok: 1 }); }
   if (u.pathname === '/ver') { const p = pedidos[u.searchParams.get('t')]; return json(res, { ...p, fallas }); }

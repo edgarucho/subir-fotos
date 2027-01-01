@@ -30,6 +30,14 @@
   .pedido.cerrado .est { color:var(--verde); }
   .nota { background:var(--papel); border-radius:8px; padding:8px 10px; margin-top:8px !important; color:var(--tinta) !important; white-space:pre-wrap; }
   .botones { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .links { display:block; margin-top:6px; word-break:break-all; color:var(--acento); }
+  .entregar { background:var(--verde); border-color:var(--verde); color:#fff; }
+  .entregado { background:none; padding:12px 16px; }
+  .vacio { color:var(--gris); margin:0; }
+  summary { font-size:19px; font-weight:700; margin:30px 0 10px; cursor:pointer; min-height:44px; display:list-item; }
+  dialog { border:0; border-radius:16px; padding:22px; max-width:min(420px,calc(100vw - 32px)); background:var(--hoja); color:inherit; }
+  dialog::backdrop { background:rgba(36,29,22,.55); }
+  dialog h2 { margin:0 0 8px; }
   .error { color:var(--rojo); font-weight:600; }
 </style>
 </head>
@@ -55,9 +63,10 @@
     <textarea id="msj" readonly></textarea>
     <button class="lleno ancho" id="copiar" style="margin-top:10px">Copiar mensaje</button>
   </div>
-  <h2 id="titulo">Cargando pedidos…</h2>
+  <p id="cargando" style="margin-top:28px">Cargando pedidos…</p>
   <div id="lista"></div>
 </main>
+<dialog id="dlg"><h2 id="dlgT"></h2><p id="dlgP"></p><button class="lleno ancho" id="dlgSi"></button><button class="ancho" id="dlgNo" style="margin-top:10px">Cancelar</button></dialog>
 <script>
 var $ = function (i) { return document.getElementById(i); };
 var pedidos = [];
@@ -94,9 +103,10 @@ function crear(otra) {
   $('error').hidden = true; $('crear').disabled = true; $('crear').textContent = 'Creando…';
   gs('panelCrear', { venta: $('venta').value, nombre: $('nombre').value.trim(), formato: $('tam').value, limite: $('limite').value, otra: otra }).then(function (r) {
     if (r.repetido) {
-      if (confirm('Esa venta ya tiene un link (' + r.pedido.formato + ', ' + fotos(r.pedido.limite) + '). ¿Crear otro para la misma venta?')) return crear(true);
-      mostrar(r.pedido, 'Este es el link que ya tenía la venta ' + r.pedido.venta + '.');
-      return;
+      return preguntar('Esa venta ya tiene un link', 'Es de ' + r.pedido.formato + ', ' + fotos(r.pedido.limite) + '. Crea otro solo si compró más de un paquete.', 'Crear otro link').then(function (si) {
+        if (si) return crear(true);
+        if (r.pedido.estado !== 'entregado') mostrar(r.pedido, 'Este es el link que ya tenía la venta ' + r.pedido.venta + '.');
+      });
     }
     pedidos.unshift(r.pedido); pintar();
     mostrar(r.pedido, 'Link listo para ' + fotos(r.pedido.limite) + '.');
@@ -107,39 +117,82 @@ function crear(otra) {
 
 function nodo(t, txt, cl) { var e = document.createElement(t); if (txt) e.textContent = txt; if (cl) e.className = cl; return e; }
 
-function pintar() {
-  $('titulo').textContent = pedidos.length ? 'Tus pedidos' : 'Aquí van a aparecer tus pedidos';
-  $('lista').innerHTML = '';
-  pedidos.forEach(function (p) {
-    var d = nodo('div', '', 'pedido ' + p.estado);
-    d.appendChild(nodo('b', 'Venta ' + p.venta));
-    d.appendChild(nodo('p', [p.formato, fotos(p.limite), p.nombre].filter(Boolean).join(' · ')));
-    var est = nodo('p', p.estado === 'cerrado' ? 'Terminado con ' + p.total + ' de ' + p.limite : 'Esperando fotos', 'est');
-    d.appendChild(est);
-    if (p.notas) d.appendChild(nodo('p', 'Indicación: ' + p.notas, 'nota'));
-    var b = nodo('div', '', 'botones');
-    var ver = nodo('a', 'Ver fotos en Drive', 'boton'); ver.href = p.carpeta; b.appendChild(ver);
-    function bot(t, f) { var x = nodo('button', t); x.onclick = function () { f(x); }; b.appendChild(x); }
-    if (p.estado === 'abierto') {
-      bot('Mensaje y link', function () { mostrar(p, 'Venta ' + p.venta + '.'); });
-      bot('Cerrar link', function (x) { cambiar(p, false, x); });
-      gs('panelContar', p.t).then(function (n) { est.textContent = n ? 'Lleva ' + n + ' de ' + p.limite : 'Esperando fotos'; }, function () {});
-    } else {
-      bot('Abrir otra vez', function (x) { cambiar(p, true, x); });
-    }
-    bot('Quitar de la lista', function (x) {
-      if (!confirm('Se quita de esta lista y el link deja de servir. Las fotos se quedan en tu Drive. ¿Quitar?')) return;
-      x.disabled = true;
-      gs('panelOlvidar', p.t).then(function () { pedidos = pedidos.filter(function (y) { return y !== p; }); pintar(); }, function (e) { x.disabled = false; alert(e.message); });
-    });
-    d.appendChild(b); $('lista').appendChild(d);
+function preguntar(titulo, texto, si) {
+  $('dlgT').textContent = titulo; $('dlgP').textContent = texto; $('dlgSi').textContent = si;
+  return new Promise(function (ok) {
+    $('dlgSi').onclick = function () { $('dlg').close('si'); };
+    $('dlgNo').onclick = function () { $('dlg').close(''); };
+    $('dlg').returnValue = '';
+    $('dlg').onclose = function () { ok($('dlg').returnValue === 'si'); };
+    $('dlg').showModal();
   });
 }
-function cambiar(p, abrir, x) {
-  x.disabled = true;
-  gs('panelEstado', p.t, abrir).then(function (r) { pedidos[pedidos.indexOf(p)] = r; pintar(); }, function (e) { x.disabled = false; alert(e.message); });
+function fecha(ms) { return new Date(ms).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); }
+
+function pintar() {
+  var abierto = $('lista').querySelector('details[open]');
+  $('lista').innerHTML = ''; $('cargando').hidden = true;
+  seccion('Listos para imprimir', 'cerrado', 'Aquí aparecen cuando el cliente termina de subir sus fotos.');
+  seccion('Esperando fotos', 'abierto', 'Ningún link pendiente.');
+  var ent = pedidos.filter(function (p) { return p.estado === 'entregado'; });
+  if (ent.length) {
+    var d = nodo('details'); d.open = !!abierto;
+    d.appendChild(nodo('summary', 'Entregados (' + ent.length + ')'));
+    ent.sort(function (a, b) { return b.entregado - a.entregado; }).forEach(function (p) { d.appendChild(tarjeta(p)); });
+    $('lista').appendChild(d);
+  }
 }
-gs('panelListar').then(function (r) { pedidos = r; pintar(); }, function (e) { $('titulo').textContent = 'No se pudo cargar: ' + e.message; });
+function seccion(t, estado, vacio) {
+  var l = pedidos.filter(function (p) { return p.estado === estado; });
+  $('lista').appendChild(nodo('h2', t + ' (' + l.length + ')'));
+  if (!l.length) $('lista').appendChild(nodo('p', vacio, 'vacio'));
+  l.forEach(function (p) { $('lista').appendChild(tarjeta(p)); });
+}
+
+function tarjeta(p) {
+  var d = nodo('div', '', 'pedido ' + p.estado), fin = p.estado === 'entregado';
+  d.appendChild(nodo('b', (p.nombre ? p.nombre + ', venta ' : 'Venta ') + p.venta));
+  d.appendChild(nodo('p', p.formato + ' · ' + fotos(p.limite) + ' · creado el ' + fecha(p.creado)));
+  var est = nodo('p', fin ? 'Entregado el ' + fecha(p.entregado) + ' con ' + fotos(p.total) + '. Fotos eliminadas.'
+    : p.estado === 'cerrado' ? 'Terminó con ' + p.total + ' de ' + p.limite + (p.fin ? ' el ' + fecha(p.fin) : '') : 'Contando fotos…', fin ? '' : 'est');
+  d.appendChild(est);
+  if (p.notas && !fin) d.appendChild(nodo('p', 'Indicación: ' + p.notas, 'nota'));
+  if (!fin) { var k = nodo('a', p.link.replace('https://', ''), 'links'); k.href = p.link; d.appendChild(k); }
+  var b = nodo('div', '', 'botones');
+  function bot(t, f, cl) { var x = nodo('button', t, cl); x.onclick = function () { f(x); }; b.appendChild(x); }
+  if (fin) {
+    bot('Quitar del historial', function (x) { hacer(x, gs('panelOlvidar', p.t).then(function () { pedidos.splice(pedidos.indexOf(p), 1); })); });
+  } else {
+    var ver = nodo('a', 'Ver fotos en Drive', 'boton'); ver.href = p.carpeta; b.appendChild(ver);
+    if (p.estado === 'abierto') {
+      bot('Mensaje y link', function () { mostrar(p, 'Venta ' + p.venta + '.'); });
+      bot('Cerrar link', function (x) { cambia(p, x, gs('panelEstado', p.t, false)); });
+      gs('panelContar', p.t).then(function (n) { p.total = n; est.textContent = n ? 'Lleva ' + n + ' de ' + p.limite : 'Todavía no sube fotos'; }, function () { est.textContent = 'Esperando fotos'; });
+    } else {
+      bot('Abrir otra vez', function (x) { cambia(p, x, gs('panelEstado', p.t, true)); });
+    }
+    bot('Entregado', function (x) {
+      preguntar('¿Ya entregaste este pedido?', (p.estado === 'abierto' ? 'Ojo: el cliente todavía no termina de subir. ' : '') +
+        'Se eliminan de tu Drive la carpeta y ' + (p.total === 1 ? 'su foto' : 'sus ' + p.total + ' fotos') + ', y el link deja de servir.', 'Sí, eliminar las fotos').then(function (si) {
+        if (si) cambia(p, x, gs('panelEntregar', p.t));
+      });
+    }, 'entregar');
+  }
+  d.appendChild(b);
+  return d;
+}
+function hacer(x, promesa) {
+  x.disabled = true;
+  var t = x.textContent; x.textContent = 'Un momento…';
+  promesa.then(pintar, function (e) { x.disabled = false; x.textContent = t; $('error').textContent = e.message; $('error').hidden = false; $('error').scrollIntoView({ block: 'center' }); });
+}
+function cambia(p, x, promesa) { hacer(x, promesa.then(function (r) { pedidos[pedidos.indexOf(p)] = r; $('listo').hidden = true; })); }
+function cargar() { return gs('panelListar').then(function (r) { pedidos = r; pintar(); }); }
+var visto = Date.now();
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden && Date.now() - visto > 20000 && !$('dlg').open) { visto = Date.now(); cargar().catch(function () {}); }
+});
+cargar().catch(function (e) { $('cargando').textContent = 'No se pudo cargar: ' + e.message; });
 </script>
 </body>
 </html>

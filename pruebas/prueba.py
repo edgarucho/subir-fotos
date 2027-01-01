@@ -26,7 +26,7 @@ def ver(t):
 def correr(nombre, limite, elegir, falla, pw, cortes=False, recargar=False):
     srv = subprocess.Popen(['node', AQUI + '/servidor.js', str(PUERTO), str(falla), '80', '900' if recargar else '0'], stdout=subprocess.PIPE)
     srv.stdout.readline()
-    t = hashlib.md5(nombre.encode()).hexdigest()[:24]
+    t = 'laura-' + hashlib.md5(nombre.encode()).hexdigest()[:10]
     urllib.request.urlopen(f'{B}/nuevo?t={t}&l={limite}')
     nav = pw.chromium.launch()
     ctx = nav.new_context(**pw.devices['Pixel 7'])
@@ -36,7 +36,7 @@ def correr(nombre, limite, elegir, falla, pw, cortes=False, recargar=False):
     pag.on('dialog', lambda d: d.accept())
     ini = time.time()
     try:
-        pag.goto(f'{B}/?p={t}')
+        pag.goto(f'{B}/{t}')
         pag.wait_for_selector('#pedido:not([hidden])', timeout=60000)
         for k in range(0, len(elegir), 100):  # el selector de Android entrega máximo 100 por vez
             pag.set_input_files('#selector', elegir[k:k + 100])
@@ -53,7 +53,7 @@ def correr(nombre, limite, elegir, falla, pw, cortes=False, recargar=False):
                 ctx.set_offline(False); pag.wait_for_timeout(2500)
         if recargar:
             while len(ver(t)['archivos']) < limite // 3: pag.wait_for_timeout(200)
-            pag.goto(f'{B}/?p={t}')
+            pag.goto(f'{B}/{t}')
             pag.wait_for_selector('#pedido:not([hidden])', timeout=60000)
             ya = int(pag.inner_text('#cuenta'))
             pag.set_input_files('#selector', elegir)

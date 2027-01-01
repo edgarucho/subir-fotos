@@ -2,11 +2,12 @@
  * Recibe fotos de clientes directo en Google Drive, en calidad original.
  * Cada pedido tiene su link, con limite de fotos segun el paquete.
  */
-var PAGINA = 'https://edgarucho.github.io/subir-fotos/';
-var ORIGEN = 'https://edgarucho.github.io';
+var PAGINA = 'https://subetusfotos.web.app/';
+var ORIGEN = 'https://subetusfotos.web.app';
 var CARPETA_RAIZ = 'Pedidos Mercado Libre';
 var MAX_BYTES = 80 * 1024 * 1024;
 var MAX_LOTE = 10;
+var DIAS_HISTORIAL = 180;
 
 /* ---------- entrada web ---------- */
 
@@ -38,8 +39,8 @@ function doPost(e) {
 /* ---------- acciones del cliente ---------- */
 
 function info_(p) {
-  var base = { ok: true, estado: p.s, limite: p.l, formato: p.f, venta: String(p.v).slice(-4) };
-  if (p.s === 'cerrado') { base.total = p.c; return base; }
+  var base = { ok: true, estado: p.s === 'abierto' ? 'abierto' : 'cerrado', limite: p.l, formato: p.f, venta: String(p.v).slice(-4), nombre: primerNombre_(p.n) };
+  if (p.s !== 'abierto') { base.total = p.c; return base; }
   base.subidas = lista_(p.d).map(function (f) {
     var a = f.appProperties || {};
     return { fp: a.fp || '', n: Number(a.n) || 0 };
@@ -48,7 +49,7 @@ function info_(p) {
 }
 
 function sesiones_(p, q) {
-  if (p.s === 'cerrado') return { ok: false, error: 'cerrado' };
+  if (p.s !== 'abierto') return { ok: false, error: 'cerrado' };
   var pedidas = (q.fotos || []).slice(0, MAX_LOTE);
   var hay = {};
   var total = 0;
@@ -102,7 +103,7 @@ function sesiones_(p, q) {
 }
 
 function quitar_(p, q) {
-  if (p.s === 'cerrado') return { ok: false, error: 'cerrado' };
+  if (p.s !== 'abierto') return { ok: false, error: 'cerrado' };
   lista_(p.d).forEach(function (f) {
     if (q.fp && (f.appProperties || {}).fp === q.fp) drive_('patch', 'files/' + f.id, { trashed: true });
   });
@@ -114,7 +115,7 @@ function fin_(p, q) {
   lock.waitLock(20000);
   try {
     p = leer_(p.t);
-    if (p.s === 'cerrado') return { ok: true, total: p.c };
+    if (p.s !== 'abierto') return { ok: true, total: p.c };
     var fotos = lista_(p.d).sort(function (a, b) { return a.createdTime < b.createdTime ? -1 : 1; });
     if (!fotos.length) return { ok: false, error: 'vacio' };
 
@@ -161,11 +162,12 @@ function panelCrear(d) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
+    limpiarHistorial_();
     var igual = panelListar().filter(function (x) { return x.venta === venta; })[0];
     if (igual && !d.otra) return { repetido: true, pedido: igual };
     var p = {
-      t: Utilities.getUuid().replace(/-/g, '').slice(0, 24),
-      v: venta, n: limpio_(d.nombre || '', 40), f: limpio_(d.formato || '', 40),
+      t: clave_(d.nombre),
+      v: venta, n: limpio_(String(d.nombre || '').slice(0, 40), 40), f: limpio_(d.formato || '', 40),
       l: limite, s: 'abierto', c: 0, cr: Date.now()
     };
     p.d = carpeta_(nombreCarpeta_(p), raiz_());
@@ -179,12 +181,13 @@ function panelCrear(d) {
 function panelContar(t) {
   soloDueno_();
   var p = leer_(t);
-  return p.s === 'cerrado' ? p.c : lista_(p.d).length;
+  return p.s === 'abierto' ? lista_(p.d).length : p.c;
 }
 
 function panelEstado(t, abrir) {
   soloDueno_();
   var p = leer_(t);
+  if (p.s === 'entregado') throw new Error('Este pedido ya se entregó y sus fotos se eliminaron.');
   p.s = abrir ? 'abierto' : 'cerrado';
   p.c = lista_(p.d).length;
   guardar_(p);
@@ -192,9 +195,33 @@ function panelEstado(t, abrir) {
   return vista_(p);
 }
 
-/** Quita el pedido de la lista y apaga el link; las fotos se quedan en Drive. */
+/** Entregado: elimina la carpeta con todas sus fotos (va a la papelera de Drive) y apaga el link. El renglon queda como historial. */
+function panelEntregar(t) {
+  soloDueno_();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var p = leer_(t);
+    if (p.s === 'entregado') return vista_(p);
+    if (p.s === 'abierto') p.c = lista_(p.d).length;
+    try {
+      drive_('patch', 'files/' + p.d, { trashed: true });
+    } catch (e) {
+      if (!/^Drive 404/.test(e.message)) throw new Error('No se pudo eliminar la carpeta en Drive. No cambió nada; intenta otra vez.');
+    }
+    p.s = 'entregado';
+    p.ent = Date.now();
+    guardar_(p);
+    return vista_(p);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Quita del historial un pedido ya entregado. */
 function panelOlvidar(t) {
   soloDueno_();
+  if (leer_(t).s !== 'entregado') throw new Error('Primero marca el pedido como entregado.');
   PropertiesService.getScriptProperties().deleteProperty('P_' + t);
   return true;
 }
@@ -204,8 +231,8 @@ function panelOlvidar(t) {
 function vista_(p) {
   return {
     t: p.t, venta: p.v, nombre: p.n, formato: p.f, limite: p.l, estado: p.s, total: p.c,
-    notas: p.o || '', creado: p.cr, fin: p.fin || 0,
-    link: PAGINA + '?p=' + p.t, carpeta: 'https://drive.google.com/drive/folders/' + p.d
+    notas: p.o || '', creado: p.cr, fin: p.fin || 0, entregado: p.ent || 0,
+    link: PAGINA + p.t, carpeta: 'https://drive.google.com/drive/folders/' + p.d
   };
 }
 
@@ -214,9 +241,25 @@ function nombreCarpeta_(p) {
 }
 
 function leer_(t) {
-  if (!/^[a-f0-9]{24}$/.test(t || '')) return null;
+  if (!/^[a-z0-9-]{10,40}$/.test(t || '')) return null;
   var s = PropertiesService.getScriptProperties().getProperty('P_' + t);
   return s ? JSON.parse(s) : null;
+}
+
+/** Link legible: nombre del cliente y 10 caracteres al azar, sin letras que se confundan. */
+function clave_(nombre) {
+  var abc = 'abcdefghjkmnpqrstuvwxyz23456789';
+  var azar = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid())
+    .slice(0, 10).map(function (b) { return abc[(b + 256) % abc.length]; }).join('');
+  var quien = primerNombre_(nombre).normalize('NFD').replace(/[^a-zA-Z]/g, '').toLowerCase().slice(0, 14);
+  return (quien || 'pedido') + '-' + azar;
+}
+
+function primerNombre_(n) { return String(n || '').trim().split(/\s+/)[0]; }
+
+function limpiarHistorial_() {
+  var tope = Date.now() - DIAS_HISTORIAL * 86400000;
+  panelListar().forEach(function (x) { if (x.estado === 'entregado' && x.entregado < tope) panelOlvidar(x.t); });
 }
 
 function guardar_(p) {

@@ -1,0 +1,13 @@
+{
+  "hosting": {
+    "site": "subetusfotos",
+    "public": "publico",
+    "ignore": ["**/.*"],
+    "rewrites": [{ "source": "**", "destination": "/index.html" }],
+    "headers": [{ "source": "**", "headers": [
+      { "key": "Cache-Control", "value": "no-cache" },
+      { "key": "X-Robots-Tag", "value": "noindex" },
+      { "key": "X-Frame-Options", "value": "DENY" }
+    ] }]
+  }
+}
