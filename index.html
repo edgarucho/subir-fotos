@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f6efe5">
+<title>Sube tus fotos</title>
+<style>
+  :root { --tinta:#241d16; --papel:#f6efe5; --hoja:#fffdf9; --linea:#dfd3c2; --gris:#6d6153; --acento:#b34a20; --verde:#2f6b3f; --rojo:#a02a1c; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--papel); color:var(--tinta); font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-text-size-adjust:100%; }
+  main { max-width:640px; margin:0 auto; padding:24px 18px 210px; }
+  h1 { font-size:30px; line-height:1.1; margin:0 0 4px; letter-spacing:-.02em; }
+  p { margin:0 0 12px; }
+  .sub { color:var(--gris); margin-bottom:20px; }
+  .cuenta { display:flex; align-items:baseline; gap:10px; margin-bottom:14px; }
+  .cuenta b { font-size:46px; line-height:1; letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
+  .cuenta span { color:var(--gris); }
+  button { font:inherit; font-weight:600; color:inherit; border:0; border-radius:12px; min-height:52px; padding:12px 18px; cursor:pointer; width:100%; }
+  button:focus-visible, textarea:focus-visible { outline:3px solid var(--tinta); outline-offset:2px; }
+  button:disabled { opacity:.55; cursor:default; }
+  .lleno { background:var(--acento); color:#fff; }
+  .borde { background:var(--hoja); border:1.5px solid var(--tinta); }
+  .texto { background:none; text-decoration:underline; text-underline-offset:3px; font-weight:500; min-height:44px; padding:8px; }
+  .aviso { background:var(--hoja); border:1px solid var(--linea); border-radius:12px; padding:12px 14px; margin:14px 0; font-size:16px; }
+  .aviso.malo { border-color:var(--rojo); color:var(--rojo); }
+  .fotos { display:grid; grid-template-columns:repeat(auto-fill,minmax(84px,1fr)); gap:8px; margin-top:18px; }
+  .foto { position:relative; aspect-ratio:1; border-radius:8px; overflow:hidden; background:#e9dfd0; content-visibility:auto; contain-intrinsic-size:84px; }
+  .foto canvas { width:100%; height:100%; object-fit:cover; display:block; }
+  .foto .num { position:absolute; left:0; bottom:0; right:0; font-size:12px; line-height:20px; text-align:center; background:rgba(36,29,22,.72); color:#fff; }
+  .foto.lista .num { background:var(--verde); }
+  .foto.mala .num { background:var(--rojo); }
+  .foto button { position:absolute; top:0; right:0; width:40px; height:40px; min-height:0; padding:0; background:none; }
+  .foto button i { display:block; width:24px; height:24px; margin:4px 4px 12px 12px; border-radius:12px; background:rgba(36,29,22,.78); color:#fff; font:600 16px/23px system-ui; }
+  .foto .va { position:absolute; left:0; bottom:20px; height:4px; background:var(--acento); width:0; }
+  .barra { position:fixed; left:0; right:0; bottom:0; background:var(--hoja); border-top:1px solid var(--linea); padding:14px 18px calc(14px + env(safe-area-inset-bottom)); }
+  .barra > div { max-width:604px; margin:0 auto; }
+  .avance { height:10px; border-radius:5px; background:#e9dfd0; overflow:hidden; margin:10px 0; }
+  .avance i { display:block; height:100%; width:0; background:var(--acento); transition:width .3s; }
+  .estado { display:flex; align-items:center; gap:12px; }
+  .estado b { display:block; }
+  .estado small { display:block; font-size:14px; color:var(--gris); }
+  .gira { flex:none; width:30px; height:30px; border-radius:50%; border:4px solid #e9dfd0; border-top-color:var(--acento); animation:g 1s linear infinite; }
+  .gira.quieto { animation:none; border-top-color:#e9dfd0; }
+  @keyframes g { to { transform:rotate(1turn); } }
+  @media (prefers-reduced-motion:reduce) { .gira { animation-duration:4s; } .avance i { transition:none; } }
+  .ojo { font-weight:600; color:var(--rojo); font-size:15px; margin:8px 0 0; }
+  textarea { width:100%; min-height:84px; font:inherit; padding:10px 12px; border:1.5px solid var(--gris); border-radius:10px; background:var(--hoja); color:inherit; }
+  label { display:block; font-weight:600; margin:16px 0 6px; }
+  .centro { min-height:60vh; display:flex; flex-direction:column; justify-content:center; }
+  .centro .gira { width:44px; height:44px; margin-bottom:18px; }
+  dialog { border:0; border-radius:16px; padding:22px; max-width:min(440px,calc(100vw - 32px)); background:var(--hoja); color:inherit; }
+  dialog::backdrop { background:rgba(36,29,22,.55); }
+  dialog h2 { margin:0 0 8px; font-size:22px; line-height:1.2; }
+  dialog button + button { margin-top:10px; }
+</style>
+</head>
+<body>
+<main>
+  <section id="inicio" class="centro">
+    <div class="gira" id="inicioGira"></div>
+    <h1 id="inicioTitulo">Abriendo tu pedido…</h1>
+    <p class="sub" id="inicioTexto">Tarda unos segundos.</p>
+    <button class="lleno" id="inicioBoton" hidden>Intentar de nuevo</button>
+  </section>
+
+  <section id="pedido" hidden>
+    <h1>Sube tus fotos</h1>
+    <p class="sub" id="datos"></p>
+    <div class="cuenta"><b id="cuenta">0</b><span id="de"></span></div>
+    <button class="borde" id="elegir">Elegir fotos</button>
+    <button class="texto" id="archivos" hidden>¿Son más de 100? Elígelas desde tus archivos</button>
+    <div class="aviso" id="mensaje" role="status" hidden></div>
+    <p class="sub" id="ayuda" style="margin-top:14px">Puedes elegir varias a la vez y agregar más después. Se imprimen con la calidad que tú mandes, así que sube las originales y no capturas de pantalla.</p>
+    <div class="fotos" id="fotos"></div>
+    <button class="texto" id="problema">¿No te deja elegir fotos?</button>
+  </section>
+
+  <section id="gracias" class="centro" hidden>
+    <h1>Listo, recibimos tus fotos</h1>
+    <p id="graciasTexto"></p>
+    <p class="sub">Ya puedes cerrar esta página. Este link quedó cerrado. Si necesitas cambiar algo, escríbenos en el chat de tu compra.</p>
+  </section>
+</main>
+
+<div class="barra" id="barra" hidden><div>
+  <div id="subiendo" hidden>
+    <div class="estado"><div class="gira" id="gira"></div><div><b id="estadoTexto"></b><small id="estadoDetalle"></small></div></div>
+    <div class="avance" role="progressbar" aria-label="Avance de la subida" aria-valuemin="0" aria-valuemax="100" id="avance"><i></i></div>
+    <p class="ojo">No cierres esta página ni cambies de aplicación hasta que termine.</p>
+  </div>
+  <button class="lleno" id="accion"></button>
+</div></div>
+
+<input type="file" id="selector" accept="image/*" multiple hidden>
+<input type="file" id="selectorArchivos" multiple hidden>
+
+<dialog id="final">
+  <h2 id="finalTitulo"></h2>
+  <p id="finalTexto"></p>
+  <label for="notas">¿Alguna indicación? (opcional)</label>
+  <textarea id="notas" maxlength="600" placeholder="Por ejemplo: la foto 3 va dos veces"></textarea>
+  <p style="margin-top:14px">Al terminar, el link se cierra y ya no podrás cambiar fotos.</p>
+  <button class="lleno" id="finalSi">Terminar pedido</button>
+  <button class="borde" id="finalNo">Seguir agregando fotos</button>
+</dialog>
+
+<dialog id="ayudaNavegador">
+  <h2>Ábrelo en tu navegador</h2>
+  <p>Algunas aplicaciones no dejan elegir fotos. Copia el link y pégalo en Chrome o en Safari.</p>
+  <button class="lleno" id="copiar">Copiar link</button>
+  <button class="borde" id="cerrarAyuda">Cerrar</button>
+</dialog>
+
+<script>
+(function () {
+'use strict';
+var API = 'https://script.google.com/macros/s/AKfycby6Qjr_R-4YcePb2wzd3nyhW6WJfKe46YmMYgdtvduF8VLtgETFdLbEnqVzIBUj-dWT/exec';
+var TOKEN = new URLSearchParams(location.search).get('p') || '';
+var MAX_BYTES = 80 * 1048576;
+var LOTE = 10;
+var QUIETO_MS = 45000;
+var movil = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+var TOPE = movil ? 3 : 5;
+
+var $ = function (id) { return document.getElementById(id); };
+var espera = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+var plural = function (n) { return n + (n === 1 ? ' foto' : ' fotos'); };
+
+var limite = 0, previas = {}, fotos = [], empezo = false, activas = 0, paralelas = TOPE;
+var pidiendo = false, cerrado = false, terminando = false, candado = null, muestras = [], revisando = false;
+
+/* ---------- servidor ---------- */
+
+function api(cuerpo, intentos) {
+  cuerpo.t = TOKEN;
+  var n = 0, max = intentos || 6;
+  function una() {
+    n++;
+    var c = new AbortController();
+    var reloj = setTimeout(function () { c.abort(); }, 60000);
+    return fetch(API, { method: 'POST', body: JSON.stringify(cuerpo), signal: c.signal, redirect: 'follow' })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function (r) { if (r.error === 'temporal') throw new Error('temporal'); return r; })
+      .finally(function () { clearTimeout(reloj); })
+      .catch(function (e) {
+        if (n >= max) throw e;
+        return conInternet().then(function () { return espera(Math.min(15000, 700 * Math.pow(2, n)) * (0.7 + Math.random() * 0.6)); }).then(una);
+      });
+  }
+  return una();
+}
+
+function conInternet() {
+  if (navigator.onLine !== false) return Promise.resolve();
+  pintar();
+  return new Promise(function (r) { window.addEventListener('online', r, { once: true }); });
+}
+
+/* ---------- arranque ---------- */
+
+function arrancar() {
+  $('inicioGira').hidden = false; $('inicioBoton').hidden = true;
+  $('inicioTitulo').textContent = 'Abriendo tu pedido…';
+  $('inicioTexto').textContent = 'Tarda unos segundos.';
+  if (!/^[a-f0-9]{24}$/.test(TOKEN)) return noExiste();
+  api({ a: 'info' }, 4).then(function (r) {
+    if (r.error === 'no_existe') return noExiste();
+    if (r.estado === 'cerrado') return gracias(r.total);
+    limite = r.limite;
+    r.subidas.forEach(function (s) { previas[s.fp] = s.n; });
+    $('datos').textContent = ['Pedido con terminación ' + r.venta, r.formato].filter(Boolean).join(' · ');
+    $('inicio').hidden = true; $('pedido').hidden = false;
+    if (/Android/i.test(navigator.userAgent) && limite > 100) $('archivos').hidden = false;
+    var ya = Object.keys(previas).length;
+    if (ya) avisar('Ya tenemos ' + plural(ya) + ' de tu pedido. ' + (ya < limite ? 'Agrega las que faltan; si repites alguna, no se cuenta dos veces.' : 'Solo falta que toques Terminar pedido.'));
+    pintar();
+  }).catch(function () {
+    $('inicioGira').hidden = true; $('inicioBoton').hidden = false;
+    $('inicioTitulo').textContent = 'No se pudo abrir';
+    $('inicioTexto').textContent = 'Revisa tu internet y toca el botón.';
+  });
+}
+
+function noExiste() {
+  $('inicioGira').hidden = true;
+  $('inicioTitulo').textContent = 'Este link no está activo';
+  $('inicioTexto').textContent = 'Revisa que lo hayas abierto completo desde el chat de tu compra. Si sigue igual, escríbenos ahí mismo y te mandamos otro.';
+}
+
+function gracias(total) {
+  cerrado = true;
+  soltarCandado();
+  ['inicio', 'pedido', 'barra'].forEach(function (i) { $(i).hidden = true; });
+  $('graciasTexto').textContent = 'Tu pedido quedó con ' + plural(total) + '.';
+  $('gracias').hidden = false;
+  scrollTo(0, 0);
+}
+
+/* ---------- elegir fotos ---------- */
+
+function esFoto(f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp|hei[cf])$/i.test(f.name); }
+
+function tipoDe(f) {
+  if (/^image\//.test(f.type)) return f.type;
+  var x = (f.name.split('.').pop() || '').toLowerCase();
+  return 'image/' + (x === 'png' || x === 'webp' || x === 'heic' || x === 'heif' ? x : 'jpeg');
+}
+
+// Huella por contenido: el celular cambia nombre y fecha cada vez que se elige la misma foto.
+function huella(f) {
+  var k = 32768;
+  return Promise.all([f.slice(0, k).arrayBuffer(), f.slice(Math.max(0, f.size - k)).arrayBuffer()]).then(function (p) {
+    var h = 2166136261, g = 5381;
+    p.forEach(function (b) {
+      var a = new Uint8Array(b);
+      for (var i = 0; i < a.length; i++) { h = Math.imul(h ^ a[i], 16777619); g = (Math.imul(g, 33) + a[i]) | 0; }
+    });
+    return f.size.toString(36) + '-' + (h >>> 0).toString(36) + (g >>> 0).toString(36);
+  });
+}
+
+function ocupadas() { return Object.keys(previas).length + fotos.length; }
+
+var agregando = Promise.resolve();
+function agregar(lista) {
+  lista = Array.prototype.slice.call(lista);
+  if (!lista.length) return;
+  agregando = agregando.then(function () { return meter(lista); });
+}
+
+function meter(lista) {
+  var rep = 0, fuera = 0, otras = 0, ileg = 0, pesadas = 0, i = 0;
+  $('elegir').disabled = true; $('elegir').textContent = 'Preparando tus fotos…';
+  function una() {
+    if (i >= lista.length) return Promise.resolve();
+    var f = lista[i++];
+    if (!esFoto(f)) { otras++; return una(); }
+    if (f.size > MAX_BYTES) { pesadas++; return una(); }
+    if (!f.size) { ileg++; return una(); }
+    return huella(f).then(function (fp) {
+      var vieja = fotos.filter(function (x) { return x.fp === fp; })[0];
+      if (vieja && vieja.estado === 'mala') { vieja.file = f; vieja.estado = 'cola'; vieja.fallas = 0; vieja.uri = null; return; }
+      if (vieja || previas[fp] !== undefined) { rep++; return; }
+      if (ocupadas() >= limite) { fuera++; return; }
+      var x = { fp: fp, file: f, n: 0, estado: 'cola', enviado: 0, fallas: 0, uri: null };
+      fotos.push(x); tarjeta(x);
+    }, function () { ileg++; }).then(function () { if (i % 20 === 0) { pintar(); return espera(0); } }).then(una);
+  }
+  return una().then(function () {
+    numerar();
+    $('elegir').disabled = false; $('elegir').textContent = 'Agregar más fotos';
+    var m = [];
+    if (fuera) m.push('Tu paquete es de ' + plural(limite) + '. Dejamos fuera ' + plural(fuera) + '; si prefieres alguna de esas, quita otra primero.');
+    if (rep) m.push(rep === 1 ? 'Una foto ya estaba y no la repetimos.' : rep + ' fotos ya estaban y no las repetimos.');
+    if (ileg) m.push('No pudimos leer ' + plural(ileg) + '. Si están en la nube, descárgalas al celular y elígelas de nuevo.');
+    if (pesadas) m.push(plural(pesadas) + ' pesan más de 80 MB y no se agregaron.');
+    if (otras) m.push('Solo se aceptan fotos; ' + (otras === 1 ? 'un archivo no lo era.' : otras + ' archivos no lo eran.'));
+    avisar(m.join(' '));
+    pintar();
+    if (empezo) mover();
+  });
+}
+
+// Cada foto toma el primer número libre, así el orden en que las eligió se conserva en la carpeta.
+function numerar() {
+  var uso = {};
+  Object.keys(previas).forEach(function (k) { uso[previas[k]] = 1; });
+  fotos.forEach(function (x) { if (x.n) uso[x.n] = 1; });
+  var s = 1;
+  fotos.forEach(function (x) { if (!x.n) { while (uso[s]) s++; x.n = s; uso[s] = 1; } etiqueta(x); });
+}
+
+/* ---------- miniaturas: una a la vez y solo las visibles, para no llenar la memoria ---------- */
+
+var vistas = [], dibujando = false;
+var mirador = 'IntersectionObserver' in window ? new IntersectionObserver(function (es) {
+  es.forEach(function (e) { if (e.isIntersecting) { mirador.unobserve(e.target); vistas.push(e.target.foto); dibujar(); } });
+}, { rootMargin: '200px' }) : null;
+
+function tarjeta(x) {
+  var d = document.createElement('div');
+  d.className = 'foto'; d.foto = x; x.el = d;
+  d.innerHTML = '<div class="va"></div><div class="num"></div><button type="button"><i aria-hidden="true">×</i></button>';
+  d.querySelector('button').onclick = function () { quitar(x); };
+  $('fotos').appendChild(d);
+  if (mirador) mirador.observe(d);
+}
+
+function dibujar() {
+  if (dibujando) return;
+  var x = vistas.shift();
+  if (!x) return;
+  if (!x.el.isConnected || !window.createImageBitmap) return dibujar();
+  dibujando = true;
+  createImageBitmap(x.file, { resizeWidth: 200, resizeQuality: 'low' }).then(function (b) {
+    var c = document.createElement('canvas'), l = Math.min(b.width, b.height);
+    c.width = c.height = 168;
+    c.getContext('2d').drawImage(b, (b.width - l) / 2, (b.height - l) / 2, l, l, 0, 0, 168, 168);
+    b.close(); x.el.insertBefore(c, x.el.firstChild);
+  }).catch(function () {}).then(function () { dibujando = false; setTimeout(dibujar, activas ? 60 : 0); });
+}
+
+function etiqueta(x) {
+  if (!x.el) return;
+  x.el.className = 'foto' + (x.estado === 'lista' ? ' lista' : x.estado === 'mala' ? ' mala' : '');
+  x.el.querySelector('.num').textContent = x.estado === 'lista' ? x.n + ' ✓' : x.estado === 'mala' ? 'Elígela otra vez' : x.n;
+  x.el.querySelector('.va').style.width = x.estado === 'sube' ? Math.round(100 * x.enviado / x.file.size) + '%' : '0';
+  x.el.querySelector('button').setAttribute('aria-label', 'Quitar foto ' + x.n);
+}
+
+function quitar(x) {
+  if (terminando || x.estado === 'quitando') return;
+  if (x.estado === 'lista') {
+    if (!confirm('¿Quitar la foto ' + x.n + '?')) return;
+    x.estado = 'quitando';
+    x.el.style.opacity = .4;
+    api({ a: 'quitar', fp: x.fp }).then(function () { sacar(x); }, function () {
+      x.estado = 'lista'; x.el.style.opacity = 1; etiqueta(x); avisar('No se pudo quitar la foto ' + x.n + '. Intenta otra vez.', true);
+    });
+    return;
+  }
+  if (x.estado === 'sube') {
+    // Puede haber llegado completa justo antes de cancelar: se pide quitarla también en el servidor.
+    x.cancelada = true; if (x.xhr) x.xhr.abort();
+    api({ a: 'quitar', fp: x.fp }).catch(function () {});
+  }
+  sacar(x);
+}
+
+function sacar(x) {
+  x.cancelada = true;
+  fotos = fotos.filter(function (y) { return y !== x; });
+  x.el.remove();
+  pintar();
+  if (empezo) mover();
+}
+
+/* ---------- subida ---------- */
+
+function pendientes() { return fotos.filter(function (x) { return x.estado === 'cola' || x.estado === 'sube'; }); }
+
+function empezar() { empezo = true; muestras = []; avisar(''); pedirCandado(); mover(); pintar(); }
+
+function mover() {
+  if (cerrado) return;
+  fotos.some(function (x) {
+    if (activas >= paralelas) return true;
+    if (x.estado === 'cola' && x.uri && !x.espera) subir(x);
+    return false;
+  });
+  pedirPermisos();
+  if (!pendientes().length && empezo && fotos.length) comprobar();
+}
+
+function pedirPermisos() {
+  if (pidiendo) return;
+  var conUri = fotos.filter(function (x) { return x.estado === 'cola' && x.uri; }).length;
+  if (conUri >= paralelas) return;
+  var lote = fotos.filter(function (x) { return x.estado === 'cola' && !x.uri && !x.espera; }).slice(0, LOTE);
+  if (!lote.length) return;
+  pidiendo = true;
+  api({ a: 'sesiones', fotos: lote.map(function (x) { return { fp: x.fp, n: x.n, nombre: x.file.name, tipo: tipoDe(x.file), bytes: x.file.size }; }) }, 50)
+    .then(function (r) {
+      pidiendo = false;
+      if (r.error === 'cerrado') { arrancar(); return; }
+      r.sesiones.forEach(function (s, i) {
+        var x = lote[i];
+        if (x.cancelada) return;
+        if (s.uri) x.uri = s.uri;
+        else if (s.ya) hecha(x);
+        else if (s.error === 'temporal') pausa(x);
+        else falla(x);
+      });
+      mover(); pintar();
+    }, function () { pidiendo = false; setTimeout(mover, 5000); });
+}
+
+function pausa(x) {
+  x.fallas++;
+  x.estado = 'cola'; x.espera = true;
+  var ms = Math.min(20000, 800 * Math.pow(2, Math.min(x.fallas, 5))) * (0.7 + Math.random() * 0.6);
+  conInternet().then(function () { return espera(ms); }).then(function () { x.espera = false; mover(); });
+}
+
+function falla(x) { x.estado = 'mala'; x.enviado = 0; etiqueta(x); pintar(); }
+
+function hecha(x) {
+  x.estado = 'lista'; x.enviado = x.file.size; x.xhr = null; etiqueta(x);
+}
+
+function put(x, cuerpo, rango, alAvanzar) {
+  return new Promise(function (ok) {
+    var r = new XMLHttpRequest(), reloj;
+    x.xhr = r;
+    function vivo() { clearTimeout(reloj); reloj = setTimeout(function () { r.abort(); }, QUIETO_MS); }
+    function fin() { clearTimeout(reloj); ok({ c: r.status, rango: r.status === 308 ? r.getResponseHeader('Range') : null }); }
+    r.open('PUT', x.uri);
+    if (rango) r.setRequestHeader('Content-Range', rango);
+    if (cuerpo) r.setRequestHeader('Content-Type', tipoDe(x.file));
+    r.upload.onprogress = function (e) { vivo(); if (alAvanzar) alAvanzar(e.loaded); };
+    r.onloadend = fin;
+    vivo();
+    r.send(cuerpo || null);
+  });
+}
+
+function subir(x) {
+  activas++; x.estado = 'sube'; etiqueta(x);
+  if (x.duda) {
+    put(x, null, 'bytes */' + x.file.size).then(function (q) {
+      activas--;
+      if (x.cancelada) return;
+      x.estado = 'cola'; x.xhr = null;
+      segunDrive(x, q);
+    }).then(function () { mover(); pintar(); });
+    return;
+  }
+  var desde = x.desde || 0, t = x.file.size;
+  put(x, desde ? x.file.slice(desde) : x.file, desde ? 'bytes ' + desde + '-' + (t - 1) + '/' + t : null, function (n) {
+    x.enviado = Math.min(t, desde + n); etiqueta(x); pintar();
+  }).then(function (r) {
+    activas--;
+    if (x.cancelada) return;
+    if (r.c === 200 || r.c === 201) { hecha(x); if (paralelas < TOPE) paralelas++; return; }
+    return tropiezo(x, r);
+  }).then(function () { mover(); pintar(); });
+}
+
+// Tras un corte: primero ver si la foto sigue legible, luego preguntar a Drive cuánto recibió y seguir desde ahí.
+function tropiezo(x, r) {
+  x.estado = 'cola'; x.xhr = null; x.espera = true;
+  if (paralelas > 1) paralelas--;
+  return x.file.slice(-16).arrayBuffer().then(function () { return true; }, function () { return false; }).then(function (legible) {
+    if (!legible) { x.espera = false; falla(x); return; }
+    if (r.c >= 400 && r.c < 500 && r.c !== 429 && r.c !== 408) { x.uri = null; x.desde = 0; x.enviado = 0; pausa(x); return; }
+    x.duda = true;
+    pausa(x);
+  });
+}
+
+// Drive contesta cuánto recibió. Si no contesta se vuelve a preguntar; si algo no cuadra se pide otro permiso y va completa.
+function segunDrive(x, q) {
+  var m = q.c === 308 && /(\d+)$/.exec(q.rango || ''), sigue = m ? Number(m[1]) + 1 : 0;
+  if (q.c === 200 || q.c === 201) { x.duda = false; hecha(x); return; }
+  if (!q.c && x.fallas % 6) { pausa(x); return; }
+  x.duda = false;
+  if (sigue && sigue < x.file.size && x.fallas % 6) { x.desde = x.enviado = sigue; return; }
+  x.uri = null; x.desde = 0; x.enviado = 0;
+  if (q.c !== 308) pausa(x);
+}
+
+// Antes de dar por buena la subida se compara con lo que de verdad hay en la carpeta.
+function comprobar() {
+  if (revisando || fotos.every(function (x) { return x.segura || x.estado === 'mala'; })) return;
+  revisando = true; pintar();
+  api({ a: 'info' }, 50).then(function (r) {
+    revisando = false;
+    if (r.estado === 'cerrado') { gracias(r.total); return; }
+    var hay = {};
+    r.subidas.forEach(function (s) { hay[s.fp] = true; });
+    fotos.forEach(function (x) {
+      if (x.estado !== 'lista') return;
+      if (hay[x.fp]) { x.segura = true; return; }
+      x.estado = 'cola'; x.uri = null; x.desde = 0; x.enviado = 0; etiqueta(x);
+    });
+    if (pendientes().length) mover(); else soltarCandado();
+    pintar();
+  }, function () { revisando = false; setTimeout(comprobar, 5000); });
+}
+
+/* ---------- pantalla ---------- */
+
+function avisar(t, malo) { $('mensaje').textContent = t; $('mensaje').hidden = !t; $('mensaje').className = 'aviso' + (malo ? ' malo' : ''); }
+
+var pintado = 0;
+function pintar() { if (!pintado) pintado = requestAnimationFrame(function () { pintado = 0; dibujarEstado(); }); }
+
+function dibujarEstado() {
+  if (cerrado || !limite) return;
+  var ya = Object.keys(previas).length, pend = pendientes(), malas = fotos.filter(function (x) { return x.estado === 'mala'; }).length;
+  var listas = fotos.filter(function (x) { return x.estado === 'lista'; }).length + ya;
+  var trabajando = empezo && (pend.length > 0 || revisando);
+  $('barra').hidden = !fotos.length && !ya;
+  $('cuenta').textContent = ocupadas();
+  $('de').textContent = 'de ' + plural(limite) + (ocupadas() >= limite ? ', paquete completo' : ' de tu paquete');
+  $('elegir').hidden = ocupadas() >= limite && !malas;
+  $('archivos').style.display = ocupadas() >= limite ? 'none' : '';
+  $('subiendo').hidden = !trabajando;
+  var b = $('accion');
+  b.hidden = trabajando;
+  if (trabajando) {
+    var total = 0, va = 0;
+    fotos.forEach(function (x) { if (x.estado !== 'mala') { total += x.file.size; va += x.estado === 'lista' ? x.file.size : x.enviado; } });
+    var pc = total ? Math.min(revisando ? 100 : 99, Math.floor(100 * va / total)) : 0;
+    $('avance').firstElementChild.style.width = pc + '%';
+    $('avance').setAttribute('aria-valuenow', pc);
+    var sinRed = navigator.onLine === false;
+    $('gira').className = 'gira' + (sinRed ? ' quieto' : '');
+    $('estadoTexto').textContent = sinRed ? 'Sin internet' : revisando ? 'Revisando que llegaron todas…' : 'Subiendo ' + Math.min(listas + 1, listas + pend.length) + ' de ' + (listas + pend.length);
+    $('estadoDetalle').textContent = sinRed ? 'En cuanto vuelva, seguimos donde se quedó.' : revisando ? 'Ya casi.' : pc + '% ' + falta(total - va, va);
+    document.title = sinRed ? 'Sin internet' : pc + '% Subiendo fotos';
+  } else {
+    document.title = 'Sube tus fotos';
+    if (pend.length) b.textContent = 'Subir ' + plural(pend.length);
+    else b.textContent = malas && !listas ? 'Elige tus fotos otra vez' : 'Terminar pedido';
+    b.disabled = terminando || (!pend.length && !listas);
+  }
+  if (malas) avisar(plural(malas) + (malas === 1 ? ' no se pudo leer' : ' no se pudieron leer') + ' desde tu celular. Toca Agregar más fotos y elígela' + (malas === 1 ? '' : 's') + ' de nuevo, o quítala' + (malas === 1 ? '' : 's') + '.', true);
+}
+
+function falta(quedan, va) {
+  var a = Date.now();
+  muestras.push([a, va]);
+  while (muestras.length > 2 && a - muestras[0][0] > 20000) muestras.shift();
+  var dt = (a - muestras[0][0]) / 1000, vel = (va - muestras[0][1]) / dt;
+  if (dt < 4 || !(vel > 1000)) return '';
+  var s = quedan / vel;
+  return '· ' + (s < 60 ? 'falta menos de un minuto' : 'faltan unos ' + Math.ceil(s / 60) + ' minutos');
+}
+
+/* ---------- mantener viva la página ---------- */
+
+function pedirCandado() {
+  if (!navigator.wakeLock || candado || document.hidden) return;
+  navigator.wakeLock.request('screen').then(function (c) {
+    candado = c; c.addEventListener('release', function () { candado = null; });
+  }).catch(function () {});
+}
+function soltarCandado() { if (candado) candado.release(); }
+
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden && empezo && pendientes().length) { pedirCandado(); mover(); pintar(); }
+});
+window.addEventListener('online', function () { pintar(); if (empezo) mover(); });
+window.addEventListener('offline', pintar);
+window.addEventListener('beforeunload', function (e) {
+  if (!cerrado && (pendientes().length || revisando)) { e.preventDefault(); e.returnValue = ''; }
+});
+
+/* ---------- botones ---------- */
+
+$('elegir').onclick = function () { $('selector').click(); };
+$('archivos').onclick = function () { $('selectorArchivos').click(); };
+['selector', 'selectorArchivos'].forEach(function (i) {
+  $(i).onchange = function () { agregar(this.files); this.value = ''; };
+});
+$('inicioBoton').onclick = arrancar;
+$('accion').onclick = function () {
+  if (pendientes().length) { empezar(); return; }
+  var n = Object.keys(previas).length + fotos.filter(function (x) { return x.estado === 'lista'; }).length;
+  $('finalTitulo').textContent = n < limite ? 'Te faltan ' + plural(limite - n) : 'Paquete completo';
+  $('finalTexto').textContent = n < limite ? 'Subiste ' + n + ' de ' + limite + '. Puedes agregar más o terminar así.' : 'Subiste las ' + plural(limite) + '.';
+  $('finalNo').textContent = n < limite ? 'Seguir agregando fotos' : 'Volver a revisar';
+  $('final').showModal();
+};
+$('finalNo').onclick = function () { $('final').close(); };
+$('finalSi').onclick = function () {
+  terminando = true;
+  this.disabled = $('finalNo').disabled = true; this.textContent = 'Terminando…';
+  var yo = this;
+  api({ a: 'fin', notas: $('notas').value }).then(function (r) {
+    $('final').close();
+    if (r.ok) gracias(r.total); else throw new Error(r.error);
+  }).catch(function () {
+    $('final').close();
+    avisar('No se pudo terminar. Tus fotos ya están guardadas; toca Terminar pedido otra vez.', true);
+  }).then(function () { terminando = false; yo.disabled = $('finalNo').disabled = false; yo.textContent = 'Terminar pedido'; pintar(); });
+};
+$('problema').onclick = function () { $('ayudaNavegador').showModal(); };
+$('cerrarAyuda').onclick = function () { $('ayudaNavegador').close(); };
+$('copiar').onclick = function () {
+  var b = this;
+  navigator.clipboard.writeText(location.href).then(function () { b.textContent = 'Copiado'; }, function () { prompt('Copia este link:', location.href); });
+};
+
+arrancar();
+})();
+</script>
+</body>
+</html>
