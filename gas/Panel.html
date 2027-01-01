@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<base target="_blank">
+<style>
+  :root { --tinta:#241d16; --papel:#f6efe5; --hoja:#fffdf9; --linea:#dfd3c2; --gris:#6d6153; --acento:#b34a20; --verde:#2f6b3f; --rojo:#a02a1c; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--papel); color:var(--tinta); font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:22px 16px 60px; }
+  h1 { font-size:26px; margin:0 0 16px; letter-spacing:-.02em; }
+  h2 { font-size:19px; margin:30px 0 10px; }
+  form, .pedido, .listo { background:var(--hoja); border:1px solid var(--linea); border-radius:14px; padding:16px; }
+  label { display:block; font-weight:600; margin:0 0 5px; }
+  input, select, textarea { width:100%; font:inherit; color:inherit; min-height:48px; padding:10px 12px; border:1.5px solid var(--gris); border-radius:10px; background:#fff; }
+  textarea { min-height:150px; }
+  .campos { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; margin-bottom:16px; }
+  button, .boton { display:inline-flex; align-items:center; justify-content:center; font:inherit; font-weight:600; color:inherit; text-decoration:none; border:1.5px solid var(--tinta); background:var(--hoja); border-radius:10px; min-height:44px; padding:8px 14px; cursor:pointer; }
+  button:disabled { opacity:.55; }
+  .lleno { background:var(--acento); border-color:var(--acento); color:#fff; }
+  .ancho { width:100%; min-height:52px; }
+  :focus-visible { outline:3px solid var(--tinta); outline-offset:2px; }
+  .listo { border:2px solid var(--acento); margin-top:16px; }
+  .listo p { margin:0 0 10px; }
+  .pedido { margin-bottom:10px; }
+  .pedido b { font-size:17px; }
+  .pedido p { margin:2px 0 0; color:var(--gris); }
+  .pedido .est { color:var(--tinta); font-weight:600; }
+  .pedido.cerrado .est { color:var(--verde); }
+  .nota { background:var(--papel); border-radius:8px; padding:8px 10px; margin-top:8px !important; color:var(--tinta) !important; white-space:pre-wrap; }
+  .botones { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .error { color:var(--rojo); font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pedidos de fotos</h1>
+  <form id="f">
+    <div class="campos">
+      <div><label for="venta">Número de venta</label><input id="venta" inputmode="numeric" autocomplete="off" required placeholder="2000012345678901"></div>
+      <div><label for="nombre">Nombre del cliente (opcional)</label><input id="nombre" autocomplete="off" maxlength="40"></div>
+      <div><label for="tam">Qué compró</label><select id="tam">
+        <option>4x6 Brillante</option><option>4x6 Mate</option><option>6x8 Brillante</option><option>6x8 Mate</option>
+        <option value="8x10 con marco">8x10 con marco</option><option value="11x14 con marco">11x14 con marco</option></select></div>
+      <div><label for="limite">Cuántas fotos</label><input id="limite" type="number" min="1" max="999" value="50" list="paquetes" required>
+        <datalist id="paquetes"><option>1<option>25<option>50<option>75<option>100<option>150<option>200<option>250<option>300<option>400<option>500</datalist></div>
+    </div>
+    <button class="lleno ancho" id="crear">Crear link</button>
+    <p class="error" id="error" role="alert" hidden></p>
+  </form>
+  <div class="listo" id="listo" hidden>
+    <p id="listoTexto"></p>
+    <label for="msj">Mensaje para el chat de la venta</label>
+    <textarea id="msj" readonly></textarea>
+    <button class="lleno ancho" id="copiar" style="margin-top:10px">Copiar mensaje</button>
+  </div>
+  <h2 id="titulo">Cargando pedidos…</h2>
+  <div id="lista"></div>
+</main>
+<script>
+var $ = function (i) { return document.getElementById(i); };
+var pedidos = [];
+function gs(f) { var a = [].slice.call(arguments, 1); return new Promise(function (ok, no) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(no); r[f].apply(r, a); }); }
+function fotos(n) { return n + (n === 1 ? ' foto' : ' fotos'); }
+
+// Mercado Libre acepta hasta 350 caracteres en este mensaje.
+function mensaje(p) {
+  var q = p.limite === 1 ? 'la foto' : 'las ' + p.limite + ' fotos';
+  return 'Hola' + (p.nombre ? ' ' + p.nombre.split(' ')[0] : '') + ', gracias por tu compra. Sube aquí ' + q + ' de tu pedido ' + p.formato + ':\n' + p.link +
+    '\nÁbrelo en tu celular, elige ' + (p.limite === 1 ? 'tu foto' : 'tus fotos') + ' y al final toca Terminar pedido. El link es solo tuyo y se cierra al terminar. Cualquier duda, por este chat.';
+}
+
+function mostrar(p, texto) {
+  $('listo').hidden = false; $('listoTexto').textContent = texto; $('msj').value = mensaje(p);
+  $('copiar').textContent = 'Copiar mensaje';
+  $('listo').scrollIntoView({ block: 'center' });
+}
+
+$('copiar').onclick = function () {
+  $('msj').focus(); $('msj').select();
+  var ok = document.execCommand('copy');
+  if (!ok && navigator.clipboard) navigator.clipboard.writeText($('msj').value);
+  this.textContent = 'Copiado. Pégalo en el chat de la venta';
+};
+
+$('tam').onchange = function () { if (/marco/.test(this.value)) $('limite').value = 1; };
+
+$('f').onsubmit = function (e) {
+  e.preventDefault();
+  crear(false);
+};
+function crear(otra) {
+  $('error').hidden = true; $('crear').disabled = true; $('crear').textContent = 'Creando…';
+  gs('panelCrear', { venta: $('venta').value, nombre: $('nombre').value.trim(), formato: $('tam').value, limite: $('limite').value, otra: otra }).then(function (r) {
+    if (r.repetido) {
+      if (confirm('Esa venta ya tiene un link (' + r.pedido.formato + ', ' + fotos(r.pedido.limite) + '). ¿Crear otro para la misma venta?')) return crear(true);
+      mostrar(r.pedido, 'Este es el link que ya tenía la venta ' + r.pedido.venta + '.');
+      return;
+    }
+    pedidos.unshift(r.pedido); pintar();
+    mostrar(r.pedido, 'Link listo para ' + fotos(r.pedido.limite) + '.');
+    $('venta').value = $('nombre').value = '';
+  }).catch(function (e) { $('error').textContent = e.message; $('error').hidden = false; })
+    .then(function () { $('crear').disabled = false; $('crear').textContent = 'Crear link'; });
+}
+
+function nodo(t, txt, cl) { var e = document.createElement(t); if (txt) e.textContent = txt; if (cl) e.className = cl; return e; }
+
+function pintar() {
+  $('titulo').textContent = pedidos.length ? 'Tus pedidos' : 'Aquí van a aparecer tus pedidos';
+  $('lista').innerHTML = '';
+  pedidos.forEach(function (p) {
+    var d = nodo('div', '', 'pedido ' + p.estado);
+    d.appendChild(nodo('b', 'Venta ' + p.venta));
+    d.appendChild(nodo('p', [p.formato, fotos(p.limite), p.nombre].filter(Boolean).join(' · ')));
+    var est = nodo('p', p.estado === 'cerrado' ? 'Terminado con ' + p.total + ' de ' + p.limite : 'Esperando fotos', 'est');
+    d.appendChild(est);
+    if (p.notas) d.appendChild(nodo('p', 'Indicación: ' + p.notas, 'nota'));
+    var b = nodo('div', '', 'botones');
+    var ver = nodo('a', 'Ver fotos en Drive', 'boton'); ver.href = p.carpeta; b.appendChild(ver);
+    function bot(t, f) { var x = nodo('button', t); x.onclick = function () { f(x); }; b.appendChild(x); }
+    if (p.estado === 'abierto') {
+      bot('Mensaje y link', function () { mostrar(p, 'Venta ' + p.venta + '.'); });
+      bot('Cerrar link', function (x) { cambiar(p, false, x); });
+      gs('panelContar', p.t).then(function (n) { est.textContent = n ? 'Lleva ' + n + ' de ' + p.limite : 'Esperando fotos'; }, function () {});
+    } else {
+      bot('Abrir otra vez', function (x) { cambiar(p, true, x); });
+    }
+    bot('Quitar de la lista', function (x) {
+      if (!confirm('Se quita de esta lista y el link deja de servir. Las fotos se quedan en tu Drive. ¿Quitar?')) return;
+      x.disabled = true;
+      gs('panelOlvidar', p.t).then(function () { pedidos = pedidos.filter(function (y) { return y !== p; }); pintar(); }, function (e) { x.disabled = false; alert(e.message); });
+    });
+    d.appendChild(b); $('lista').appendChild(d);
+  });
+}
+function cambiar(p, abrir, x) {
+  x.disabled = true;
+  gs('panelEstado', p.t, abrir).then(function (r) { pedidos[pedidos.indexOf(p)] = r; pintar(); }, function (e) { x.disabled = false; alert(e.message); });
+}
+gs('panelListar').then(function (r) { pedidos = r; pintar(); }, function (e) { $('titulo').textContent = 'No se pudo cargar: ' + e.message; });
+</script>
+</body>
+</html>
